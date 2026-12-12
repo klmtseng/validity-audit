@@ -23,7 +23,7 @@ from validity_audit.evidence import (
 )
 
 NUMBER = re.compile(r"(?<![\w.])[-+]?(?:\d+(?:\.\d*)?|\.\d+)(?![\w.])")
-KINDS = {"scalar", "vector", "label", "semantic", "conclusion"}
+KINDS = {"scalar", "vector", "power_table", "label", "semantic", "conclusion"}
 
 
 class ReportAuditError(ValueError):
@@ -272,6 +272,51 @@ def audit_report(
             )
             status = "pass" if ok else "fail"
             detail = f"reported {nums!r}; expected {len(values)} at {digits} decimals"
+        elif kind == "power_table":
+            digits = r.get("precision")
+            grid = _pointer(source, r.get("grid_pointer", "/grid"))
+            columns = r.get("columns")
+            if (type(digits) is not int or not 0 <= digits <= 9
+                    or not isinstance(grid, list) or not grid
+                    or not isinstance(columns, list) or not columns
+                    or len(columns) != len(set(columns))
+                    or not isinstance(actual, dict)
+                    or any(key not in actual for key in columns)):
+                raise ReportAuditError(f"invalid power table contract for {cid}")
+            header = r.get("header")
+            if not isinstance(header, str) or header not in quote:
+                status, detail = "fail", "power table header absent or changed"
+            else:
+                rows = []
+                for line in quote.splitlines():
+                    stripped = line.strip()
+                    if not (stripped.startswith("|") and stripped.endswith("|")):
+                        continue
+                    cells = [cell.strip() for cell in stripped.strip("|").split("|")]
+                    if cells[0].lower().startswith("planted correlation"):
+                        continue
+                    if all(set(cell) <= {"-", ":", " "} for cell in cells):
+                        continue
+                    try:
+                        rows.append([float(cell) for cell in cells])
+                    except ValueError as exc:
+                        raise ReportAuditError(f"non-numeric power table row in {cid}") from exc
+                ok = len(rows) == len(grid)
+                for i, g in enumerate(grid):
+                    if i >= len(rows):
+                        break
+                    expected = [_number(g, "grid")] + [
+                        _number(actual[key][i], key) for key in columns
+                    ]
+                    if len(rows[i]) != len(expected):
+                        ok = False
+                        break
+                    ok = ok and all(
+                        _same(observed, want, digits)
+                        for observed, want in zip(rows[i], expected)
+                    )
+                status = "pass" if ok else "fail"
+                detail = f"checked {len(rows)} of {len(grid)} grid rows with {len(columns)} curves"
         elif kind == "label":
             label = b.get("observed_label")
             if not isinstance(actual, str) or not isinstance(label, str):
