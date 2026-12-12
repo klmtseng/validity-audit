@@ -398,7 +398,7 @@ def test_fault4_oom(tmp_path: Path) -> None:
         base,
         head,
         "tests/test_mem.py::test_mem",
-        limits={"memory_max": "64M", "timeout_s": 15, "repeats": 2},
+        limits={"memory_max": "64M", "timeout_s": 60, "repeats": 2},
     )
     assert _labels(result) == {"fault:F_OOM"}
     # The OOM-killed scope must not linger as a "failed" unit record.
@@ -1038,7 +1038,7 @@ def test_coverage_self_check(tmp_path: Path) -> None:
         base,
         head,
         "tests/test_mem.py::test_mem",
-        limits={"memory_max": "64M", "timeout_s": 15, "repeats": 2},
+        limits={"memory_max": "64M", "timeout_s": 60, "repeats": 2},
     )
 
     repo = tmp_path / "fault5"

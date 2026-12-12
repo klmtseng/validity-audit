@@ -368,8 +368,9 @@ def _run_limited(
 
     ``timed_out`` is decided without parsing (locale-dependent) ``timeout``
     diagnostics: exit 124 is unambiguous, and a SIGKILL exit (137/-9) counts as
-    a timeout only when the wall-clock limit had actually been reached --
-    otherwise it is the memory limiter's kill (F_OOM).
+    a timeout only when the command ran past ``timeout_s`` plus the kill grace,
+    the earliest moment ``timeout -k`` sends SIGKILL -- otherwise it is the
+    memory limiter's kill (F_OOM).
     """
     inner = ["timeout", "-k", str(_KILL_GRACE_S), str(timeout_s), *cmd]
     preexec: Callable[[], None] | None = None
@@ -407,6 +408,10 @@ def _run_limited(
     stdout: str | None = ""
     stderr: str | None = ""
     proc: subprocess.Popen[str] | None = None
+    # When the command itself ended: read before the scope teardown below, so
+    # slow ``systemctl`` calls cannot push a memory-limiter kill past the
+    # timeout threshold and get it misread as a timeout.
+    ended: float | None = None
     try:
         # Test output is arbitrary bytes: decode leniently so a non-UTF-8 write
         # cannot raise out of the probe.
@@ -424,6 +429,7 @@ def _run_limited(
         )
         try:
             stdout, stderr = proc.communicate(timeout=timeout_s + _KILL_GRACE_S + _BACKSTOP_SLACK_S)
+            ended = time.monotonic()
         except subprocess.TimeoutExpired:
             forced = True
             _kill_process_group(proc.pid)
@@ -442,9 +448,15 @@ def _run_limited(
                 proc.kill()
                 proc.wait()
             _kill_process_group(proc.pid)
-    elapsed = time.monotonic() - started
+    elapsed = (ended if ended is not None else time.monotonic()) - started
     returncode = proc.returncode if proc.returncode is not None else -9
-    timed_out = forced or returncode == 124 or (returncode in (137, -9) and elapsed >= timeout_s)
+    # ``timeout -k`` sends its SIGKILL only ``_KILL_GRACE_S`` after ``timeout_s``,
+    # so an earlier SIGKILL exit can only be the memory limiter's.
+    timed_out = (
+        forced
+        or returncode == 124
+        or (returncode in (137, -9) and elapsed >= timeout_s + _KILL_GRACE_S)
+    )
     return _Proc(
         returncode=returncode, stdout=stdout or "", stderr=stderr or "", timed_out=timed_out
     )
