@@ -346,7 +346,10 @@ def audit_report(
             elif interpretation == "non_detection" and label == "NOT DETECTED":
                 status, detail = "reviewed", "non-detection type agrees; reviewer-supplied"
             elif interpretation == "supported" and label == "SUPPORTED":
-                status, detail = "reviewed", "support label agrees; broader claim still needs review"
+                status, detail = (
+                    "reviewed",
+                    "support label agrees; broader claim still needs review",
+                )
             elif interpretation == "undetermined":
                 status, detail = "needs_review", "conclusion has not been semantically classified"
             else:
