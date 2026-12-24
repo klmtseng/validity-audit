@@ -416,6 +416,8 @@ def test_fault4_oom(tmp_path: Path) -> None:
 def test_oom_policy_is_used_only_where_systemd_accepts_it(
     monkeypatch: pytest.MonkeyPatch, supported: bool, expected: tuple[str, ...]
 ) -> None:
+    import validity_audit.fbpa as fbpa_module
+
     fbpa_module._oom_policy_args.cache_clear()
     monkeypatch.setattr(fbpa_module, "_scope_accepts", lambda *_: supported)
     try:
