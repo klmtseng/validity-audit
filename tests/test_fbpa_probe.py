@@ -411,6 +411,19 @@ def test_fault4_oom(tmp_path: Path) -> None:
     assert "test_mem.py" not in units
 
 
+@pytest.mark.parametrize(("supported", "expected"),
+                         [(True, ("-p", "OOMPolicy=continue")), (False, ())])
+def test_oom_policy_is_used_only_where_systemd_accepts_it(
+    monkeypatch: pytest.MonkeyPatch, supported: bool, expected: tuple[str, ...]
+) -> None:
+    fbpa_module._oom_policy_args.cache_clear()
+    monkeypatch.setattr(fbpa_module, "_scope_accepts", lambda *_: supported)
+    try:
+        assert fbpa_module._oom_policy_args() == expected
+    finally:
+        fbpa_module._oom_policy_args.cache_clear()
+
+
 # ---------------------------------------------------------------------------
 # Fault 5: import canary via a PYTHONPATH decoy (named honestly -- this is
 # not a real editable install; see test_fault5b below for that shape).
