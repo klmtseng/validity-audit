@@ -21,6 +21,7 @@ from __future__ import annotations
 
 import ast
 import fnmatch
+import functools
 import json
 import logging
 import os
@@ -263,31 +264,40 @@ def _non_test_diff_count(repo: Path, base: str, head: str, patterns: list[re.Pat
 # ---------------------------------------------------------------------------
 
 
+def _scope_accepts(*properties: str) -> bool:
+    """Return whether ``systemd-run`` can start a user scope with these properties."""
+    args = [arg for prop in properties for arg in ("-p", prop)]
+    try:
+        probe = subprocess.run(
+            ["systemd-run", "--user", "--scope", "-q", *args, "--", "/bin/true"],
+            capture_output=True,
+            text=True,
+            check=False,
+            timeout=60,
+        )
+    except (OSError, subprocess.TimeoutExpired):
+        return False
+    return probe.returncode == 0
+
+
+@functools.lru_cache(maxsize=1)
+def _oom_policy_args() -> tuple[str, ...]:
+    """Keep systemd from stopping the scope after an OOM kill.
+
+    With the usual ``stop`` policy, systemd SIGTERMs the rest of the scope once
+    the kernel has killed pytest. That races with ``timeout`` reporting its
+    child's SIGKILL, and losing the race reads as F_TIMEOUT instead of F_OOM.
+    Scopes accept OOMPolicy only from systemd 253 on, so it is probed.
+    """
+    policy = "OOMPolicy=continue"
+    return ("-p", policy) if _scope_accepts(policy) else ()
+
+
 def _detect_memory_backend() -> str | None:
-    if shutil.which("systemd-run") is not None:
-        try:
-            probe = subprocess.run(
-                [
-                    "systemd-run",
-                    "--user",
-                    "--scope",
-                    "-q",
-                    "-p",
-                    "MemoryMax=16M",
-                    "-p",
-                    "MemorySwapMax=0",
-                    "--",
-                    "/bin/true",
-                ],
-                capture_output=True,
-                text=True,
-                check=False,
-                timeout=60,
-            )
-        except subprocess.TimeoutExpired:
-            probe = None
-        if probe is not None and probe.returncode == 0:
-            return "systemd-run"
+    if shutil.which("systemd-run") is not None and _scope_accepts(
+        "MemoryMax=16M", "MemorySwapMax=0"
+    ):
+        return "systemd-run"
     try:
         import resource  # noqa: F401
     except ImportError:
@@ -387,6 +397,7 @@ def _run_limited(
             f"MemoryMax={memory_max}",
             "-p",
             "MemorySwapMax=0",
+            *_oom_policy_args(),
             "--",
             *inner,
         ]

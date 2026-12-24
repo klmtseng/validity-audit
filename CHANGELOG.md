@@ -39,7 +39,8 @@ All notable changes to this project will be documented in this file.
 
 ### Fixed
 
-- FBPA no longer reports a memory-limiter kill as a timeout when scope teardown is slow.
+- FBPA no longer reports a memory-limiter kill as a timeout when scope teardown is slow, or when
+  systemd stops the scope before `timeout` can report the kill.
 
 ### Changed (breaking)
 
