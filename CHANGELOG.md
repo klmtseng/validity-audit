@@ -4,6 +4,8 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+## [0.7.0] — 2026-12-24
+
 ### Added
 
 - **Evidence discipline (schema 0.7.0), adapted from three REA (morluto/rea) evidence primitives**
