@@ -285,6 +285,37 @@ Limits:
 - A reviewer can avoid the absence check on a finding by not marking it; the discipline does not
   detect free-text absence reasoning.
 
+## Research-report audit (experimental, unreleased)
+
+`validity_audit/research_report.py` compares a written report with its preregistration and results
+file in both directions: every contracted requirement must be bound to a passage in the report, and
+every bound passage must agree with the source. It is a separate command and does not change
+existing schemas, policy, or attestations:
+
+```console
+python -m validity_audit.research_report \
+  --contract contract.json --source results.json --report report.md \
+  --prereg PREREG.md --trace trace.json
+```
+
+Exit codes follow the table above: `0` bounded pass, `1` invalid input, `2` fail, `3` needs review,
+`4` digest mismatch. Numbers, vectors, power tables, labels and source invariants are checked
+deterministically. Semantic claims and conclusion types rest on the reviewer's own annotation and
+are reported as `reviewed`, never as `pass`.
+
+Standing positive, negative and fault controls are in
+[`tests/test_research_report.py`](tests/test_research_report.py).
+
+Limits:
+
+- It checks only the passages the trace points at. A contradiction elsewhere in the report is not
+  found, and an unlisted requirement is not noticed.
+- Digest checks run only for digests that the contract or trace declares, and invariants only where
+  the contract lists them.
+- Units are not interpreted: `0.41%` and `0.41` read as the same number.
+- Negated labels are recognized by a short English word list and routed to review; other phrasings
+  can be missed.
+
 ## Assurance layers
 
 Validity Audit keeps different kinds of evidence separate rather than collapsing them into one score.

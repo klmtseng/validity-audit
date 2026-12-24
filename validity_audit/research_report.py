@@ -22,7 +22,17 @@ from validity_audit.evidence import (
     gate_claim_result,
 )
 
-NUMBER = re.compile(r"(?<![\w.])[-+]?(?:\d+(?:\.\d*)?|\.\d+)(?![\w.])")
+# Take every digit-led token whole, then require it to be a number. Matching only
+# well-formed numbers would silently skip the rest ("0.99." at a sentence end) or
+# read a fragment of them (the 5 in "1e-5").
+NUMERIC_TOKEN = re.compile(r"(?<![\w.])[-+]?\.?\d[\w.]*(?:(?<=[eE])[-+]\d+)?")
+NUMBER = re.compile(r"[-+]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][-+]?\d+)?")
+# A negation up to two words before a label, within the same clause.
+NEGATED = re.compile(
+    r"\b(?:not|no|never|neither|nor|without|cannot|\w+n['\u2019]t)"
+    r"(?:[^\w.;:!?]+\w+){0,2}[^\w.;:!?]*$",
+    re.IGNORECASE,
+)
 KINDS = {"scalar", "vector", "power_table", "label", "semantic", "conclusion"}
 
 
@@ -120,7 +130,7 @@ def _invariant(item: dict[str, Any], source: dict[str, Any]) -> tuple[bool, str]
         powers = _pointer(source, item["power"])
         mdes = _pointer(source, item["mde"])
         if (not isinstance(grid, list) or not grid or not isinstance(powers, dict)
-                or not isinstance(mdes, dict)):
+                or not powers or not isinstance(mdes, dict)):
             return False, "power grid and MDE mapping are required"
         g = [_number(x, "grid") for x in grid]
         threshold = _number(item.get("threshold", 0.8), "threshold")
@@ -151,7 +161,26 @@ def _numbers(binding: dict[str, Any], quote: str) -> list[float]:
     excerpt = binding.get("values_quote", quote)
     if not isinstance(excerpt, str) or not excerpt.strip() or excerpt not in quote:
         raise ReportAuditError("values_quote must be a nonempty exact part of report quote")
-    return [float(token) for token in NUMBER.findall(excerpt)]
+    numbers = []
+    for raw in NUMERIC_TOKEN.findall(excerpt.replace("\u2212", "-")):
+        token = raw.rstrip(".")
+        if not NUMBER.fullmatch(token):
+            raise ReportAuditError(
+                f"cannot read {raw!r} as a number; narrow values_quote to exclude it"
+            )
+        numbers.append(float(token))
+    return numbers
+
+
+def _check_label(label: str, actual: str, quote: str) -> tuple[str, str]:
+    if not label.strip():
+        raise ReportAuditError("observed_label must not be blank")
+    found = list(re.finditer(rf"(?<!\w){re.escape(label)}(?!\w)", quote, re.IGNORECASE))
+    if not found or label.casefold() != actual.casefold():
+        return "fail", f"report label {label!r} differs from {actual!r}"
+    if any(NEGATED.search(quote[:match.start()]) for match in found):
+        return "needs_review", f"report label {label!r} may be negated in the quote"
+    return "pass", "exact report quote and bound evidence present"
 
 
 def audit_report(
@@ -264,8 +293,8 @@ def audit_report(
                 raise ReportAuditError(f"invalid decimal precision for {cid}")
             nums = _numbers(b, quote)
             expected = actual if kind == "vector" else [actual]
-            if not isinstance(expected, list):
-                raise ReportAuditError(f"{cid} expected a JSON list")
+            if not isinstance(expected, list) or not expected:
+                raise ReportAuditError(f"{cid} expected a nonempty JSON list")
             values = [_number(v, cid) for v in expected]
             ok = len(nums) == len(values) and all(
                 _same(n, v, digits) for n, v in zip(nums, values)
@@ -281,7 +310,8 @@ def audit_report(
                     or not isinstance(columns, list) or not columns
                     or len(columns) != len(set(columns))
                     or not isinstance(actual, dict)
-                    or any(key not in actual for key in columns)):
+                    or any(not isinstance(actual.get(key), list)
+                           or len(actual[key]) != len(grid) for key in columns)):
                 raise ReportAuditError(f"invalid power table contract for {cid}")
             header = r.get("header")
             if not isinstance(header, str) or header not in quote:
@@ -321,8 +351,7 @@ def audit_report(
             label = b.get("observed_label")
             if not isinstance(actual, str) or not isinstance(label, str):
                 raise ReportAuditError("label source and observed_label must be strings")
-            if label.lower() not in quote.lower() or label.casefold() != actual.casefold():
-                status, detail = "fail", f"report label {label!r} differs from {actual!r}"
+            status, detail = _check_label(label, actual, quote)
         elif kind == "semantic":
             verdict = b.get("verdict", "inconclusive")
             if verdict not in {"supported", "refuted", "inconclusive"}:

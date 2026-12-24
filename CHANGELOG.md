@@ -29,6 +29,18 @@ All notable changes to this project will be documented in this file.
 - `tests/test_evidence_discipline.py`: per primitive, a negative control that the previous behavior
   accepts (or fails on an unproven absence) and the new behavior blocks, plus positive controls.
 
+- **Research-report audit (experimental):** `python -m validity_audit.research_report` compares a
+  report with its preregistration and results file in both directions. It is additive: existing
+  schemas, policy and attestations are unchanged. `tests/test_research_report.py` holds its standing
+  positive, negative and fault controls. Writing them exposed fail-open paths in the first draft,
+  fixed before release: a negated label ("NOT SUPPORTED") matched `SUPPORTED`; a contradicting
+  number at the end of a sentence was skipped; `1e-5` was read as 5; a Unicode minus sign was
+  dropped; empty vectors and empty power mappings passed vacuously.
+
+### Fixed
+
+- FBPA no longer reports a memory-limiter kill as a timeout when scope teardown is slow.
+
 ### Changed (breaking)
 
 - **Policy identifier bumped to `validity-audit-default-v0.7.0`:** a 0.7.0 contract or reviewer
