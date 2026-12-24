@@ -2,7 +2,7 @@
 
 **A self-falsification protocol and reference runtime for bounded, evidence-backed claims about agent-produced work.**
 
-Most evaluation systems ask whether the agent output passes a check. Validity Audit asks a second question too: **has the checker demonstrated that it can fail when it should?** v0.4.0 adds standing positive, negative, and fault controls around representative home-grown verifiers so a green result is less likely to be a silent fail-open.
+Most evaluation systems ask whether the agent output passes a check. Validity Audit asks a second question too: **has the checker demonstrated that it can fail when it should?** Standing positive, negative, and fault controls around representative home-grown verifiers check that, so a green result is less likely to be a silent fail-open.
 
 ![Validity Audit architecture: bounded audit flow plus verifier challenge loop](docs/architecture.svg)
 
@@ -10,7 +10,7 @@ Validity Audit does not certify an agent, model, organization, or workflow globa
 
 The project exists because static evaluators decay. Builders miss their own assumptions; reviewers can hallucinate findings; public benchmarks get optimized against. Validity Audit combines independent review, reproduction gates, an accreting miss ledger, public-key regression tests, and standing verifier challenges so the evaluator can be challenged too.
 
-> **Maturity:** v0.6.0 is the current release. It adds an optional deterministic fail-before / pass-after probe (FBPA, see below) that checks whether a claimed test actually fails at a `base` commit and passes at `head`. Because the probe can turn a previously accepted contract into a `fail`, it ships under a new policy identifier, `validity-audit-default-v0.6.0`; existing attestations keep their original identifier (see `CHANGELOG.md`). v0.5.0 introduced policy `validity-audit-default-v0.5.0`, which validates reviewer fields at landing time and changes some finalize outcomes relative to v0.3/v0.4 records; existing attestations from that era keep their original `validity-audit-default-v0.3.0` identifier. v0.4 added three standing challenge families: deterministic probes, public-key scorer denominator integrity, and review-import / claim-link integrity. Signing, provider adapters, API-key installation, and global agent certification are not available.
+> **Maturity:** v0.7.0 is the current release. It adds an opt-in evidence discipline (claim-bound evidence, required evidence kinds, and coverage proof for absence claims; see below) and an experimental research-report audit. New attestations carry policy `validity-audit-default-v0.7.0`; existing attestations keep their original identifier. v0.6.0 added an optional deterministic fail-before / pass-after probe (FBPA, see below) that checks whether a claimed test actually fails at a `base` commit and passes at `head`. Because the probe can turn a previously accepted contract into a `fail`, it ships under a new policy identifier, `validity-audit-default-v0.6.0`; existing attestations keep their original identifier (see `CHANGELOG.md`). v0.5.0 introduced policy `validity-audit-default-v0.5.0`, which validates reviewer fields at landing time and changes some finalize outcomes relative to v0.3/v0.4 records; existing attestations from that era keep their original `validity-audit-default-v0.3.0` identifier. v0.4 added three standing challenge families: deterministic probes, public-key scorer denominator integrity, and review-import / claim-link integrity. Signing, provider adapters, API-key installation, and global agent certification are not available.
 
 ## Quickstart: reproduce the public golden case
 
@@ -29,9 +29,9 @@ Golden case PASS: expected fail attestation and 1/1 regression score reproduced
 
 The apparent contrast is intentional: the audit correctly returns a blocking `fail` for the planted artifact defect, while the benchmark passes because that expected finding was reproduced. The case uses no API key; CI also blocks outbound socket access during execution.
 
-## What v0.4 challenges
+## What the verifier challenges cover
 
-A checker is not trusted merely because it printed PASS. The v0.4 protocol distinguishes:
+A checker is not trusted merely because it printed PASS. The protocol distinguishes:
 
 | Control | Expected behavior |
 |---|---|
@@ -233,7 +233,7 @@ logic left the full suite at 174 passed. **That mutation check is not FBPA.** FB
 commit to another along a claimed test; finding "which line, if deleted, leaves the suite green" is
 mutation testing, and this repository does not run mutation testing as a standing check (spec §8, §9).
 
-## Evidence discipline (schema 0.7.0, unreleased)
+## Evidence discipline (schema 0.7.0)
 
 A reviewer note used to be enough to mark any claim `supported`, one "the whole suite is green" item
 could be pasted into every claim result, and "nothing like X exists" needed no proof that the search
@@ -285,7 +285,7 @@ Limits:
 - A reviewer can avoid the absence check on a finding by not marking it; the discipline does not
   detect free-text absence reasoning.
 
-## Research-report audit (experimental, unreleased)
+## Research-report audit (experimental)
 
 `validity_audit/research_report.py` compares a written report with its preregistration and results
 file in both directions: every contracted requirement must be bound to a passage in the report, and
@@ -335,7 +335,7 @@ Unexpected findings in public-key scoring are sent to adjudication rather than a
 
 ## Default policy
 
-The versioned `validity-audit-default-v0.3.0` policy remains the authority for v0.4 attestations; the release does not silently change v0.3 record semantics.
+The versioned `validity-audit-default-v0.3.0` policy remains the authority for attestations issued under it (v0.3 and v0.4); later releases do not change their meaning.
 
 Starting with `validity-audit-default-v0.5.0`, several landing-time behaviors changed: see the
 "Changed (breaking)" entry in [`CHANGELOG.md`](CHANGELOG.md) for the full list.
@@ -344,7 +344,7 @@ Starting with `validity-audit-default-v0.6.0`, the optional FBPA probe (see "Det
 fail-before / pass-after probe (FBPA)" above) can turn a previously accepted contract into a `fail`;
 see the `[0.6.0]` "Changed (breaking)" entry in [`CHANGELOG.md`](CHANGELOG.md).
 
-Starting with `validity-audit-default-v0.7.0` (unreleased), schema 0.7.0 contracts and reviewer
+Starting with `validity-audit-default-v0.7.0`, schema 0.7.0 contracts and reviewer
 outputs carry an evidence discipline (see "Evidence discipline" below) that can downgrade a reviewer's
 `supported` outcome to `inconclusive` (so the run becomes `needs_review`) and can stop an uncovered
 absence finding from deciding a `fail`. The current policy identifier in code is
